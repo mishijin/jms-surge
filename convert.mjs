@@ -1,7 +1,6 @@
 // JustMySocks subscription -> Surge config converter
 // Run: JMS_SUB="<subscription-url>" node convert.mjs
 // Output: dist/<SECRET_PATH>/surge.conf
-#!MANAGED-CONFIG https://你的用户名.github.io/jms-surge/k7f2n9q4x8v3m5p1/surge.conf interval=1800
 import fs from "node:fs";
 
 const SECRET_PATH = "k7f2n9q4x8v3m5p1";
@@ -110,8 +109,19 @@ function parseLines(text) {
   return nodes;
 }
 
+function managedUrl() {
+  const gr = process.env.GITHUB_REPOSITORY || "";
+  const m = gr.split("/");
+  if (m.length === 2 && m[0] && m[1]) {
+    return "https://" + m[0] + ".github.io/" + m[1] + "/" + SECRET_PATH + "/surge.conf";
+  }
+  return "";
+}
+
 export function buildConf(nodes) {
   const out = [];
+  const mu = managedUrl();
+  if (mu) out.push("#!MANAGED-CONFIG " + mu + " interval=1800");
   out.push("#!name=JustMySocks");
   out.push("#!desc=JustMySocks -> Surge (auto-generated)");
   out.push("");
@@ -151,13 +161,30 @@ export function convert(raw) {
 
 async function main() {
   const sub = process.env.JMS_SUB;
-  if (!sub) return;
-  const res = await fetch(sub, { headers: { "User-Agent": "Surge/5 (profile updater)" } });
-  if (!res.ok) throw new Error("subscription fetch failed: HTTP " + res.status);
+  if (!sub || !sub.trim()) {
+    console.error("ERROR: JMS_SUB secret is missing or empty. Add it at repo Settings -> Secrets and variables -> Actions, name exactly 'JMS_SUB'.");
+    process.exit(1);
+  }
+  let res;
+  try {
+    res = await fetch(sub.trim(), { headers: { "User-Agent": "Surge/5 (profile updater)" } });
+  } catch (e) {
+    console.error("ERROR: failed to fetch subscription URL:", e.message);
+    process.exit(1);
+  }
+  if (!res.ok) {
+    console.error("ERROR: subscription fetch returned HTTP " + res.status);
+    process.exit(1);
+  }
   const conf = convert(await res.text());
+  const nodeCount = (conf.match(/^[^#\n][^=]* = (ss|vless|trojan|vmess),/gm) || []).length;
+  if (nodeCount === 0) {
+    console.error("ERROR: no nodes parsed from subscription.");
+    process.exit(1);
+  }
   const dir = "dist/" + SECRET_PATH;
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(dir + "/surge.conf", conf);
-  console.log("ok, wrote " + dir + "/surge.conf");
+  console.log("OK: wrote " + dir + "/surge.conf (" + nodeCount + " nodes)");
 }
-if (process.env.JMS_SUB) await main();
+if (process.env.GITHUB_ACTIONS === "true") await main();
