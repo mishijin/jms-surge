@@ -1,6 +1,7 @@
 // JustMySocks subscription -> Surge config converter
 // Run: JMS_SUB="<subscription-url>" node convert.mjs
 // Output: dist/<SECRET_PATH>/surge.conf
+#!MANAGED-CONFIG https://你的用户名.github.io/jms-surge/k7f2n9q4x8v3m5p1/surge.conf interval=1800
 import fs from "node:fs";
 
 const SECRET_PATH = "k7f2n9q4x8v3m5p1";
